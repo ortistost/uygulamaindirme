@@ -79,36 +79,38 @@ class PanelActivity : Activity() {
 
     private fun actions(name: String, info: ApplicationInfo) {
         AlertDialog.Builder(this, dialogTheme)
-            .setTitle(Apps.fileName(name, info))
-            .setPositiveButton("Paylaş") { _, _ -> share(name, info) }
-            .setNegativeButton("İndir") { _, _ -> download(name, info) }
+            .setTitle(Apps.fileName(name))
+            .setItems(arrayOf("İndir", "Paylaş")) { _, which ->
+                if (which == 0) download(name, info) else share(name, info)
+            }
             .setOnCancelListener { finish() }
             .show()
     }
 
     private fun download(name: String, info: ApplicationInfo) {
-        toast("Hazırlanıyor...")
+        toast("Hazırlanıyor, bekle...")
         thread {
             val result = runCatching { Apps.download(this, name, info) }
             runOnUiThread {
-                toast(if (result.isSuccess) "İndirilenler klasörüne kaydedildi" else "Kaydedilemedi")
+                val error = result.exceptionOrNull()
+                toast(if (error == null) "İndirilenler klasörüne kaydedildi" else "Hata: $error")
                 finish()
             }
         }
     }
 
     private fun share(name: String, info: ApplicationInfo) {
-        toast("Hazırlanıyor...")
+        toast("Hazırlanıyor, bekle...")
         thread {
-            val result = runCatching { Apps.copyToCache(this, name, info) }
+            val result = runCatching { Apps.prepare(this, name, info) }
             runOnUiThread {
                 val file = result.getOrNull()
                 if (file == null) {
-                    toast("Hazırlanamadı")
+                    toast("Hata: ${result.exceptionOrNull()}")
                 } else {
                     val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
                     val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/octet-stream"
+                        type = "application/vnd.android.package-archive"
                         putExtra(Intent.EXTRA_STREAM, uri)
                         clipData = ClipData.newRawUri(file.name, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -121,5 +123,5 @@ class PanelActivity : Activity() {
     }
 
     private fun toast(text: String) =
-        Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 }
